@@ -112,18 +112,54 @@ The numbers are generated, not typed: after the runs, `results/comparison.md` ho
 comparison table (trainable parameters, accuracy, macro-F1, training time, time per epoch,
 peak GPU memory, epochs run, GPU), `results/per_class.md` the per-class precision/recall/F1,
 `results/top_confusions.md` the most frequent class confusions, and `results/confusion_k*.png`
-and `results/curves.png` the confusion matrices and learning curves. Paste the table here once
-the runs are done:
+and `results/curves.png` the confusion matrices and learning curves.
 
-<!-- TODO(after the Colab runs): paste results/comparison.md and the discussion of results -->
+First full run (seed 42, Colab T4, `bash scripts/run_all.sh`, config in `configs/base.yaml`):
+
+| Metric | k=0 | k=1 | k=2 |
+|---|---|---|---|
+| Trainable parameters | 7,690 | 7,094,794 | 14,181,898 |
+| Trainable (% of 86,234,890) | 0.01 | 8.23 | 16.45 |
+| **Validation accuracy** | **1.0000** | **1.0000** | **1.0000** |
+| Validation macro-F1 | 1.0000 | 1.0000 | 1.0000 |
+| Validation loss | 0.0619 | 0.0033 | 0.0014 |
+| Best epoch / epochs run | 2 / 7 | 8 / 13 | 12 / 17 |
+| Training time (min) | 5.4 | 10.5 | 13.7 |
+| Training time per epoch (s) | 46.0 | 48.4 | 48.5 |
+| Time waiting for data (% of epoch) | 59 % | 47 % | 44 % |
+| Synthetic step time (ms, no data loading) | 229.4 | 281.6 | 340.0 |
+| Peak GPU memory (GB) | 0.76 | 0.99 | 1.41 |
+
+What this run does and does not show:
+
+- **Validation accuracy is saturated.** All strategies reach 100 % (at most one error in some
+  epochs), already after the first epoch. Accuracy and macro-F1 therefore cannot rank k=0, 1, 2
+  on this validation set, and the validation confusion matrices are diagonal. Only the
+  validation loss still separates them (lower for larger k), which says the larger-k models are
+  more confident, not that they classify more videos correctly. Whether k matters for accuracy
+  can only be seen on the test split, which is reserved for the final evaluation.
+- **Cost grows with k.** The synthetic GPU step costs +23 % (k=1) and +48 % (k=2) relative to
+  k=0, and peak memory grows from 0.76 to 1.41 GB.
+- **The total training time differences are mostly an artefact.** The best epoch is picked by
+  accuracy, tied at 1.0 from the first epochs, and ties are broken by validation loss, which
+  keeps decreasing by tiny amounts. This delays early stopping more for larger k (7, 13 and 17
+  epochs), so 5.4 / 10.5 / 13.7 min mostly reflect the stopping rule. The fair comparison is the
+  time per epoch (almost equal, because 44-59 % of each epoch is spent waiting for video
+  decoding) and the synthetic step time (which does grow with k).
 
 All values come from **validation**; nothing here was computed on the test split.
 
 ## Known problems and limitations (Milestone 2)
 
-- **Small validation set.** 200 videos from 4 groups per class: one video is 0.5 pp of accuracy,
-  so differences of a few points between k=0, 1 and 2 may be noise. Only seed 42 is used; if
-  time allows, repeat with other seeds before claiming that one k is better.
+- **Small, saturated validation set.** 199 videos from 4 groups per class: one video is 0.5 pp
+  of accuracy, and all strategies already score 100 %, so validation cannot tell them apart
+  (see the results above). Only seed 42 is used; any difference found later on the test split
+  should be checked with other seeds before claiming that one k is better.
+- **Stopping rule on a saturated metric.** Selecting by accuracy with a validation-loss
+  tie-break makes the best epoch (and so the epochs run and the total training time) depend on
+  tiny loss differences. A fixed number of epochs, or selecting by validation loss, would make
+  total time comparable; changing it must be justified with validation results and applied to
+  every k.
 - **Training time is not comparable by itself.** Early stopping makes the strategies run a
   different number of epochs, so compare *time per epoch* (and the synthetic benchmark), not the
   total.
